@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>Bin Packing - הדגמה לימודית</title>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --primary-blue: #5bc0de;
+            --dark-blue: #2c3e50;
+            --item-bg: #ffffff;
+            --bin-border: #a0c4db;
+        }
+
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background: var(--bg-color); 
+            color: var(--dark-blue);
+            margin: 0;
+            padding: 20px;
+        }
+
+        h2 { border-bottom: 2px solid var(--primary-blue); display: inline-block; padding-bottom: 10px; }
+
+        .controls { 
+            background: white; 
+            padding: 20px; 
+            border-radius: 12px; 
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            margin-bottom: 30px;
+        }
+
+        button { 
+            padding: 10px 20px; 
+            margin: 5px; 
+            cursor: pointer; 
+            border: 1px solid #ddd; 
+            border-radius: 8px; 
+            background: white; 
+            transition: all 0.3s;
+            font-weight: 600;
+        }
+        
+        button:hover { background: var(--primary-blue); color: white; border-color: var(--primary-blue); }
+
+        .container { 
+            display: flex; 
+            flex-wrap: wrap; 
+            gap: 15px; 
+            justify-content: center; 
+            min-height: 120px;
+            padding: 15px;
+        }
+
+        .item-pool { 
+            background: #e9ecef; 
+            border-radius: 12px; 
+            border: 2px dashed #ccc;
+            margin-bottom: 30px;
+        }
+
+        .bin { 
+            width: 140px; 
+            min-height: 250px; 
+            border: 2px solid var(--bin-border); 
+            background: white; 
+            border-radius: 8px;
+            display: flex; 
+            flex-direction: column-reverse; 
+            align-items: center; 
+            padding: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .bin-header {
+            margin-top: auto;
+            font-weight: bold;
+            font-size: 0.9em;
+            color: #7f8c8d;
+            padding-bottom: 5px;
+        }
+
+        .item { 
+            width: 110px; 
+            background: var(--item-bg); 
+            color: var(--dark-blue);
+            border: 1px solid var(--primary-blue);
+            border-radius: 6px; 
+            margin: 4px 0; 
+            text-align: center; 
+            line-height: 30px;
+            font-weight: bold; 
+            cursor: grab;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.05);
+        }
+
+        .item:active { cursor: grabbing; }
+
+    </style>
+</head>
+<body>
+
+    <h2>הדגמת אלגוריתמי Bin Packing</h2>
+
+    <div class="controls">
+        <button onclick="generateItems()">צור פריטים רנדומליים</button>
+        <button onclick="runFirstFit()">הרץ First Fit</button>
+        <button onclick="runFFD()">הרץ FFD (ממוין)</button>
+        <button onclick="addNewBin()">הוסף מיכל </button>
+        <button onclick="returnToPool()" style="background:#f39c12; color:white;">החזר פריטים לבריכה</button>
+        <button onclick="resetAll()" style="color:#e74c3c">איפוס הכל</button>
+    </div>
+
+    <h4 style="margin-bottom:5px;">פריטים להקצאה:</h4>
+    <div id="itemPool" class="container item-pool" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
+
+    <h4 style="margin-bottom:5px;">מיכלים (קיבולת 1.0):</h4>
+    <div id="binsContainer" class="container"></div>
+
+    <script>
+        const BIN_CAPACITY = 1.0;
+
+        function generateItems() {
+            resetAll();
+            const pool = document.getElementById('itemPool');
+            // for (let i = 0; i < 10; i++) {
+            //     let val = (Math.random() * 0.5 + 0.1).toFixed(2); 
+            //     createItemElement(val, pool);
+            // }
+            for (let i = 0; i < 3; i++) {
+                let val = (Math.random() * 0.5 + 0.1).toFixed(2); 
+                createItemElement(0.4, pool);
+            }
+            for (let i = 0; i < 3; i++) {
+                let val = (Math.random() * 0.5 + 0.1).toFixed(2); 
+                createItemElement(0.6, pool);
+            }
+        }
+
+        function createItemElement(val, parent) {
+            const div = document.createElement('div');
+            div.className = 'item';
+            div.draggable = true;
+            div.innerText = val;
+            div.id = 'item-' + Math.random().toString(36).substr(2, 9);
+            // גובה המלבן נקבע לפי הערך שלו
+            div.style.height = (val * 200) + "px"; 
+            div.style.display = "flex";
+            div.style.alignItems = "center";
+            div.style.justifyContent = "center";
+            
+            div.ondragstart = (ev) => ev.dataTransfer.setData("text", ev.target.id);
+            parent.appendChild(div);
+        }
+
+        function addNewBin() {
+            const container = document.getElementById('binsContainer');
+            const bin = document.createElement('div');
+            bin.className = 'bin';
+            bin.dataset.currentLoad = 0;
+            bin.innerHTML = `<div class="bin-header">נפח: <span class="load-text">0.00</span></div>`;
+            bin.ondragover = allowDrop;
+            bin.ondrop = drop;
+            container.appendChild(bin);
+            return bin;
+        }
+
+        function allowDrop(ev) { ev.preventDefault(); }
+
+        function drop(ev) {
+            ev.preventDefault();
+            const itemId = ev.dataTransfer.getData("text");
+            const item = document.getElementById(itemId);
+            const itemVal = parseFloat(item.innerText);
+            let targetBin = ev.target.closest('.bin');
+
+            if (!targetBin) { 
+                document.getElementById('itemPool').appendChild(item);
+                return;
+            }
+
+            const currentLoad = parseFloat(targetBin.dataset.currentLoad);
+            if (currentLoad + itemVal <= BIN_CAPACITY + 0.001) { // תיקון שגיאת עיגול קטנה
+                targetBin.appendChild(item);
+                updateBinLoad(targetBin, currentLoad + itemVal);
+            } else {
+                alert("הפריט גדול מדי למיכל זה!");
+            }
+        }
+
+        function updateBinLoad(bin, newLoad) {
+            bin.dataset.currentLoad = newLoad.toFixed(2);
+            bin.querySelector('.load-text').innerText = newLoad.toFixed(2);
+        }
+
+        function runFirstFit() {
+            const poolItems = Array.from(document.getElementById('itemPool').children);
+            if (poolItems.length === 0) return;
+
+            poolItems.forEach(itemEl => {
+                const val = parseFloat(itemEl.innerText);
+                let bins = Array.from(document.getElementById('binsContainer').children);
+                let placed = false;
+
+                for (let bin of bins) {
+                    let load = parseFloat(bin.dataset.currentLoad);
+                    if (load + val <= BIN_CAPACITY + 0.001) {
+                        bin.appendChild(itemEl);
+                        updateBinLoad(bin, load + val);
+                        placed = true;
+                        break;
+                    }
+                }
+                if (!placed) {
+                    let newBin = addNewBin();
+                    newBin.appendChild(itemEl);
+                    updateBinLoad(newBin, val);
+                }
+            });
+        }
+
+        function runFFD() {
+            const pool = document.getElementById('itemPool');
+            const items = Array.from(pool.children);
+            // מיון ויזואלי בבריכה מהגדול לקטן לפני ההרצה
+            items.sort((a, b) => parseFloat(b.innerText) - parseFloat(a.innerText));
+            items.forEach(i => pool.appendChild(i));
+            
+            // הרצת האלגוריתם אחרי המיון
+            runFirstFit();
+        }
+
+        function returnToPool() {
+            const pool = document.getElementById('itemPool');
+            const allItems = document.querySelectorAll('.item');
+            
+            allItems.forEach(item => {
+                pool.appendChild(item); // מחזיר כל פריט לבריכה העליונה
+            });
+
+            // מוחק את כל המיכלים ויוצר אחד ריק להתחלה
+            document.getElementById('binsContainer').innerHTML = '';
+            addNewBin();
+        }
+
+        function resetAll() {
+            document.getElementById('itemPool').innerHTML = '';
+            document.getElementById('binsContainer').innerHTML = '';
+            addNewBin();
+        }
+
+        window.onload = addNewBin;
+    </script>
+</body>
+</html>
